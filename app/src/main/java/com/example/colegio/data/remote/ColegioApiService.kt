@@ -71,4 +71,7 @@ interface ColegioApiService {
         @Path("id") id: Int,
         @Query("estado") estado: String
     ): SolicitudDto
+
+    @DELETE("api/solicitudes/{id}")
+    suspend fun eliminarSolicitud(@Path("id") id: Int): Response<Unit>
 }

@@ -365,4 +365,21 @@ class ReservaRepository(private val context: Context) {
             }
         }
     }
+
+    fun eliminarSolicitud(id: Int) {
+        val i = ColegioCacheLocal.solicitudes.indexOfFirst { it.id == id }
+        if (i != -1) {
+            ColegioCacheLocal.solicitudes.removeAt(i)
+            ColegioCacheLocal.fotosCapturadas.remove(id)
+            ColegioCacheLocal.guardar(context)
+
+            scopeRed.launch {
+                try {
+                    RetrofitClient.colegioApi.eliminarSolicitud(id)
+                } catch (e: Exception) {
+                    Log.w("API_SPRING", "Eliminación guardada solo en SQLite: ${e.message}")
+                }
+            }
+        }
+    }
 }

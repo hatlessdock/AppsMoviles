@@ -7,12 +7,11 @@ import androidx.compose.runtime.mutableStateMapOf
 import com.example.colegio.model.*
 import java.text.SimpleDateFormat
 import java.util.Calendar
-import java.util.Locale.*
 import java.util.TimeZone
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.text.intl.Locale
+import java.util.Locale
 
 /**
  * Objeto singleton que funciona como caché reactiva en memoria.
@@ -251,12 +250,12 @@ object ColegioCacheLocal {
         } else {
             usuarios.addAll(
                 listOf(
-                    Usuario("admin@colegio.cl", "admin123", "ADMIN", true),
-                    Usuario("utp@colegio.cl", "utp123", "ADMIN", false),
-                    Usuario("inspector@colegio.cl", "insp123", "ADMIN", false),
-                    Usuario("docente@colegio.cl", "docente123", "DOCENTE", true),
-                    Usuario("profe.deportes@colegio.cl", "123456", "DOCENTE", true),
-                    Usuario("profe.ciencias@colegio.cl", "123456", "DOCENTE", true)
+                    Usuario("admin@colegio.cl", "admin123", "ADMIN", true, "Administrador General"),
+                    Usuario("utp@colegio.cl", "utp123", "UTP", true, "Jefatura UTP"),
+                    Usuario("inspector@colegio.cl", "insp123", "INSPECTOR", true, "Inspector General"),
+                    Usuario("docente@colegio.cl", "docente123", "DOCENTE", true, "Docente Marcela Paz"),
+                    Usuario("profe.deportes@colegio.cl", "123456", "DOCENTE", true, "Prof. Deportes"),
+                    Usuario("profe.ciencias@colegio.cl", "123456", "DOCENTE", true, "Prof. Ciencias")
                 )
             )
             guardarUsuarios(context)

@@ -3,9 +3,12 @@ package com.example.colegio.data
 import android.content.Context
 import android.graphics.Bitmap
 import android.util.Log
+import com.example.colegio.data.remote.ActualizarPerfilRequest
+import com.example.colegio.data.remote.RecuperarContrasenaRequest
 import com.example.colegio.data.remote.RetrofitClient
 import com.example.colegio.data.remote.SolicitudDto
 import com.example.colegio.data.remote.UsuarioDto
+import com.example.colegio.logic.ValidadorUsuario
 import com.example.colegio.model.*
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,7 +39,9 @@ class ReservaRepository(private val context: Context) {
             try {
                 val remotos = RetrofitClient.colegioApi.listarUsuarios()
                 if (remotos.isNotEmpty()) {
-                    val lista = remotos.map { Usuario(it.correo, it.contrasena, it.rol, it.aprobado) }
+                    val lista = remotos.map {
+                        Usuario(it.correo, it.contrasena, it.rol, it.aprobado, it.nombre.orEmpty())
+                    }
                     withContext(Dispatchers.Main) {
                         ColegioCacheLocal.usuarios.clear()
                         ColegioCacheLocal.usuarios.addAll(lista)
@@ -45,7 +50,7 @@ class ReservaRepository(private val context: Context) {
                 } else {
                     ColegioCacheLocal.usuarios.toList().forEach { u ->
                         RetrofitClient.colegioApi.crearUsuario(
-                            UsuarioDto(u.correo, u.contrasena, u.rol, u.aprobado)
+                            UsuarioDto(u.correo, u.contrasena, u.rol, u.aprobado, u.nombre)
                         )
                     }
                 }
@@ -87,24 +92,102 @@ class ReservaRepository(private val context: Context) {
         }
     }
 
+    fun obtenerUsuario(correo: String): Usuario? =
+        ColegioCacheLocal.usuarios.find { it.correo.equals(correo.trim(), ignoreCase = true) }
+
     fun login(correo: String, pass: String): Usuario? =
-        ColegioCacheLocal.usuarios.find { it.correo == correo && it.contrasena == pass }
+        ColegioCacheLocal.usuarios.find {
+            it.correo.equals(correo.trim(), ignoreCase = true) && it.contrasena == pass
+        }
 
-    fun registrar(correo: String, pass: String, rol: String): String {
-        if (correo.isBlank() || pass.isBlank()) return "Llena todos los campos"
-        if (ColegioCacheLocal.usuarios.any { it.correo == correo.trim() }) return "El correo ya existe"
+    fun registrar(correo: String, pass: String, rol: String, nombre: String = ""): String {
+        val correoLimpio = correo.trim().lowercase()
+        ValidadorUsuario.validarCorreo(correoLimpio)?.let { return it }
+        ValidadorUsuario.validarContrasena(pass)?.let { return it }
+        ValidadorUsuario.validarRol(rol)?.let { return it }
+        if (nombre.isNotBlank()) {
+            ValidadorUsuario.validarNombrePerfil(nombre)?.let { return it }
+        }
+        if (ColegioCacheLocal.usuarios.any { it.correo.equals(correoLimpio, ignoreCase = true) }) {
+            return "El correo ya está registrado"
+        }
 
-        val nuevo = Usuario(correo.trim(), pass, rol, false)
+        // Toda cuenta nueva (ADMIN, UTP, DOCENTE o INSPECTOR) requiere aprobación de un ADMIN
+        val aprobadoInicial = !ValidadorUsuario.requiereAprobacionAlRegistrar(rol)
+        val nuevo = Usuario(correoLimpio, pass.trim(), rol, aprobadoInicial, nombre.trim())
         ColegioCacheLocal.usuarios.add(nuevo)
         ColegioCacheLocal.guardarUsuarios(context)
 
         scopeRed.launch {
             try {
                 RetrofitClient.colegioApi.crearUsuario(
-                    UsuarioDto(nuevo.correo, nuevo.contrasena, nuevo.rol, nuevo.aprobado)
+                    UsuarioDto(nuevo.correo, nuevo.contrasena, nuevo.rol, nuevo.aprobado, nuevo.nombre)
                 )
             } catch (e: Exception) {
                 Log.w("API_SPRING", "Usuario guardado solo en SQLite: ${e.message}")
+            }
+        }
+        return "OK"
+    }
+
+    fun recuperarContrasena(correo: String, nuevaPass: String): String {
+        val correoLimpio = correo.trim().lowercase()
+        ValidadorUsuario.validarCorreo(correoLimpio)?.let { return it }
+        ValidadorUsuario.validarContrasena(nuevaPass)?.let { return it }
+
+        val idx = ColegioCacheLocal.usuarios.indexOfFirst {
+            it.correo.equals(correoLimpio, ignoreCase = true)
+        }
+        if (idx == -1) return "No existe una cuenta registrada con ese correo"
+
+        val actual = ColegioCacheLocal.usuarios[idx]
+        ColegioCacheLocal.usuarios[idx] = actual.copy(contrasena = nuevaPass.trim())
+        ColegioCacheLocal.guardarUsuarios(context)
+
+        scopeRed.launch {
+            try {
+                RetrofitClient.colegioApi.recuperarContrasena(
+                    actual.correo,
+                    RecuperarContrasenaRequest(nuevaPass.trim())
+                )
+            } catch (e: Exception) {
+                Log.w("API_SPRING", "Recuperación guardada solo en SQLite: ${e.message}")
+            }
+        }
+        return "OK"
+    }
+
+    fun actualizarPerfil(correo: String, nuevoNombre: String, nuevaPass: String?): String {
+        ValidadorUsuario.validarNombrePerfil(nuevoNombre)?.let { return it }
+        val passLimpia = nuevaPass?.trim().orEmpty()
+        if (passLimpia.isNotEmpty()) {
+            ValidadorUsuario.validarContrasena(passLimpia)?.let { return it }
+        }
+
+        val idx = ColegioCacheLocal.usuarios.indexOfFirst {
+            it.correo.equals(correo.trim(), ignoreCase = true)
+        }
+        if (idx == -1) return "Usuario no encontrado"
+
+        val actual = ColegioCacheLocal.usuarios[idx]
+        val actualizado = actual.copy(
+            nombre = nuevoNombre.trim(),
+            contrasena = if (passLimpia.isNotEmpty()) passLimpia else actual.contrasena
+        )
+        ColegioCacheLocal.usuarios[idx] = actualizado
+        ColegioCacheLocal.guardarUsuarios(context)
+
+        scopeRed.launch {
+            try {
+                RetrofitClient.colegioApi.actualizarPerfil(
+                    actual.correo,
+                    ActualizarPerfilRequest(
+                        nombre = actualizado.nombre,
+                        contrasena = passLimpia.ifEmpty { null }
+                    )
+                )
+            } catch (e: Exception) {
+                Log.w("API_SPRING", "Perfil guardado solo en SQLite: ${e.message}")
             }
         }
         return "OK"

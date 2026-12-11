@@ -21,6 +21,7 @@ class ColegioDatabaseHelper(context: Context) : SQLiteOpenHelper(
                 contrasena TEXT NOT NULL,
                 rol TEXT NOT NULL,
                 aprobado INTEGER NOT NULL CHECK (aprobado IN (0, 1)),
+                nombre TEXT NOT NULL DEFAULT '',
                 sincronizado INTEGER NOT NULL DEFAULT 0
             )
             """.trimIndent()
@@ -60,13 +61,15 @@ class ColegioDatabaseHelper(context: Context) : SQLiteOpenHelper(
             val colPass = c.getColumnIndexOrThrow("contrasena")
             val colRol = c.getColumnIndexOrThrow("rol")
             val colAprobado = c.getColumnIndexOrThrow("aprobado")
+            val colNombre = c.getColumnIndex("nombre")
             while (c.moveToNext()) {
                 lista.add(
                     Usuario(
                         correo = c.getString(colCorreo),
                         contrasena = c.getString(colPass),
                         rol = c.getString(colRol),
-                        aprobado = c.getInt(colAprobado) == 1
+                        aprobado = c.getInt(colAprobado) == 1,
+                        nombre = if (colNombre != -1) c.getString(colNombre) ?: "" else ""
                     )
                 )
             }
@@ -85,6 +88,7 @@ class ColegioDatabaseHelper(context: Context) : SQLiteOpenHelper(
                     put("contrasena", u.contrasena)
                     put("rol", u.rol)
                     put("aprobado", if (u.aprobado) 1 else 0)
+                    put("nombre", u.nombre)
                     put("sincronizado", 0)
                 }
                 db.insert(TABLA_USUARIOS, null, values)
@@ -169,7 +173,7 @@ class ColegioDatabaseHelper(context: Context) : SQLiteOpenHelper(
 
     companion object {
         private const val NOMBRE_BD = "colegio_marcela_paz.db"
-        private const val VERSION_BD = 1
+        private const val VERSION_BD = 2
         const val TABLA_USUARIOS = "usuarios"
         const val TABLA_SOLICITUDES = "solicitudes"
     }

@@ -2,6 +2,7 @@ package com.example.colegio
 
 import android.Manifest
 import android.app.Activity
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -38,7 +39,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.example.colegio.data.ColegioCacheLocal
 import com.example.colegio.data.ReservaRepository
+import com.example.colegio.logic.ValidadorUsuario
 import com.example.colegio.model.EstadoPuesto
 import com.example.colegio.model.EstadoSolicitud
 import com.example.colegio.ui.theme.*
@@ -49,10 +52,13 @@ class UsuarioActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val viewModel = ReservaViewModel(ReservaRepository(applicationContext))
+        val correoUsuario = intent.getStringExtra("CORREO_USUARIO") ?: ""
+        val rolUsuario = intent.getStringExtra("ROL_USUARIO") ?: ValidadorUsuario.ROL_DOCENTE
+        val repo = ReservaRepository(applicationContext)
+        val viewModel = ReservaViewModel(repo)
         setContent {
             ColegioTheme {
-                PantallaUsuario(viewModel)
+                PantallaUsuario(viewModel, repo, correoUsuario, rolUsuario)
             }
         }
     }
@@ -60,7 +66,12 @@ class UsuarioActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PantallaUsuario(viewModel: ReservaViewModel) {
+fun PantallaUsuario(
+    viewModel: ReservaViewModel,
+    repo: ReservaRepository,
+    correoUsuario: String,
+    rolUsuario: String
+) {
     val context = LocalContext.current
     val puestos = viewModel.obtenerPuestos()
     val modulos = viewModel.obtenerModulos()
@@ -70,6 +81,7 @@ fun PantallaUsuario(viewModel: ReservaViewModel) {
     var menuModuloAbierto by remember { mutableStateOf(false) }
     var menuFechaAbierto by remember { mutableStateOf(false) }
     var menuEvidenciaAbierto by remember { mutableStateOf(false) }
+    var mostrarPerfil by remember { mutableStateOf(false) }
 
     val puestoSeleccionado = puestos.getOrElse(viewModel.puestoIndex) { puestos.first() }
     val moduloSeleccionado = modulos.getOrElse(viewModel.moduloIndex) { modulos.first() }
@@ -104,10 +116,16 @@ fun PantallaUsuario(viewModel: ReservaViewModel) {
 
     val launcherPermisoNotificaciones = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { _ -> }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(correoUsuario) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                 launcherPermisoNotificaciones.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+        if (correoUsuario.isNotBlank() && viewModel.nombreUsuario.isBlank()) {
+            val nombreGuardado = repo.obtenerUsuario(correoUsuario)?.nombre.orEmpty()
+            if (nombreGuardado.isNotBlank()) {
+                viewModel.onNombreChange(nombreGuardado)
             }
         }
     }
@@ -121,10 +139,17 @@ fun PantallaUsuario(viewModel: ReservaViewModel) {
         containerColor = FondoApp,
         topBar = {
             TopAppBar(
-                title = { Text("Solicitar Espacio - Marcela Paz", fontWeight = FontWeight.Bold) },
+                title = { Text("Panel Docente", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     TextButton(onClick = { (context as? Activity)?.finish() }) {
-                        Text("Volver", color = Color.White, fontWeight = FontWeight.Bold)
+                        Text("Salir", color = Color.White, fontWeight = FontWeight.Bold)
+                    }
+                },
+                actions = {
+                    if (correoUsuario.isNotBlank()) {
+                        TextButton(onClick = { mostrarPerfil = true }) {
+                            Text("Perfil", color = Color.White, fontWeight = FontWeight.Bold)
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -141,6 +166,26 @@ fun PantallaUsuario(viewModel: ReservaViewModel) {
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            item {
+                OutlinedButton(
+                    onClick = {
+                        val intent = Intent(context, VerEspaciosActivity::class.java).apply {
+                            putExtra("CORREO_USUARIO", correoUsuario)
+                            putExtra("ROL_USUARIO", rolUsuario)
+                        }
+                        context.startActivity(intent)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = FondoTarjeta,
+                        contentColor = TealColegio
+                    ),
+                    border = BorderStroke(1.5.dp, TealColegio)
+                ) {
+                    Text("Ver Matriz de Ocupación", fontWeight = FontWeight.Bold)
+                }
+            }
+
             item {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = TealFondoSuave),
@@ -559,7 +604,7 @@ fun PantallaUsuario(viewModel: ReservaViewModel) {
                             Text("🚨 PRIORITARIA / EXCEPCIÓN", color = RojoMalo, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
                         }
                         Text("${sol.puesto.nombre} • ${sol.modulo.rangoTexto}", style = MaterialTheme.typography.titleSmall, color = TextoPrincipal, fontWeight = FontWeight.Bold)
-                        Text("📅 Fecha: ${sol.fechaReserva}", color = TextoSecundario)
+                        Text("📅 Fecha: ${ColegioCacheLocal.formatearFechaVisual(sol.fechaReserva, sol.esPrioritaria)}", color = TextoSecundario)
                         Text("Actividad: ${sol.motivoUso}", color = TextoPrincipal)
                         if (sol.tieneFotoAdjunta) Text("📷 Incluye fotografía", color = TealOscuro)
                         if (sol.documentoAdjunto.isNotEmpty()) Text("📄 Archivo: ${sol.documentoAdjunto}", color = TealOscuro)
@@ -581,5 +626,18 @@ fun PantallaUsuario(viewModel: ReservaViewModel) {
                 }
             }
         }
+    }
+
+    if (mostrarPerfil && correoUsuario.isNotBlank()) {
+        DialogoPerfil(
+            correoUsuario = correoUsuario,
+            repo = repo,
+            onDismiss = { mostrarPerfil = false },
+            onPerfilActualizado = { nuevoNombre ->
+                mostrarPerfil = false
+                viewModel.onNombreChange(nuevoNombre)
+                Toast.makeText(context, "Perfil actualizado", Toast.LENGTH_SHORT).show()
+            }
+        )
     }
 }

@@ -1,13 +1,23 @@
 package com.example.colegio.data.remote
 
-import retrofit2.http.*
 import retrofit2.Response
+import retrofit2.http.*
 
 data class UsuarioDto(
     val correo: String,
     val contrasena: String,
     val rol: String,
-    val aprobado: Boolean
+    val aprobado: Boolean,
+    val nombre: String? = ""
+)
+
+data class RecuperarContrasenaRequest(
+    val nuevaContrasena: String
+)
+
+data class ActualizarPerfilRequest(
+    val nombre: String,
+    val contrasena: String? = null
 )
 
 data class SolicitudDto(
@@ -35,6 +45,21 @@ interface ColegioApiService {
     @PUT("api/usuarios/{correo}/aprobar")
     suspend fun aprobarAdmin(@Path("correo") correo: String): UsuarioDto
 
+    @PUT("api/usuarios/{correo}/recuperar-contrasena")
+    suspend fun recuperarContrasena(
+        @Path("correo") correo: String,
+        @Body body: RecuperarContrasenaRequest
+    ): Response<UsuarioDto>
+
+    @PUT("api/usuarios/{correo}/perfil")
+    suspend fun actualizarPerfil(
+        @Path("correo") correo: String,
+        @Body body: ActualizarPerfilRequest
+    ): Response<UsuarioDto>
+
+    @DELETE("api/usuarios/{correo}")
+    suspend fun eliminarUsuario(@Path("correo") correo: String): Response<Unit>
+
     @GET("api/solicitudes")
     suspend fun listarSolicitudes(): List<SolicitudDto>
 
@@ -46,7 +71,4 @@ interface ColegioApiService {
         @Path("id") id: Int,
         @Query("estado") estado: String
     ): SolicitudDto
-
-    @DELETE("api/usuarios/{correo}")
-    suspend fun eliminarUsuario(@Path("correo") correo: String): Response<Unit>
 }

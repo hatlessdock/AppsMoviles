@@ -10,6 +10,7 @@ public class UsuarioEntity {
     private String contrasena;
     private String rol;
     private boolean aprobado;
+    private String nombre;
 
     public UsuarioEntity() {}
 
@@ -21,4 +22,6 @@ public class UsuarioEntity {
     public void setRol(String rol) { this.rol = rol; }
     public boolean isAprobado() { return aprobado; }
     public void setAprobado(boolean aprobado) { this.aprobado = aprobado; }
+    public String getNombre() { return nombre; }
+    public void setNombre(String nombre) { this.nombre = nombre; }
 }

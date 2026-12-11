@@ -11,6 +11,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 @RestController
 @RequestMapping("/api")
@@ -37,6 +38,9 @@ public class ColegioController {
 
     @PostMapping("/usuarios")
     public UsuarioEntity crearUsuario(@RequestBody UsuarioEntity usuario) {
+        if (usuario.getNombre() == null) {
+            usuario.setNombre("");
+        }
         return usuarioRepo.save(usuario);
     }
 
@@ -46,6 +50,55 @@ public class ColegioController {
             u.setAprobado(true);
             return ResponseEntity.ok(usuarioRepo.save(u));
         }).orElse(ResponseEntity.notFound().build());
+    }
+
+    @PutMapping("/usuarios/{correo}/recuperar-contrasena")
+    public ResponseEntity<?> recuperarContrasena(
+            @PathVariable String correo,
+            @RequestBody Map<String, String> body
+    ) {
+        String nuevaContrasena = body.get("nuevaContrasena");
+        if (nuevaContrasena == null || nuevaContrasena.trim().length() < 4) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("error", "La contraseña debe tener al menos 4 caracteres"));
+        }
+
+        Optional<UsuarioEntity> encontrado = usuarioRepo.findById(correo);
+        if (encontrado.isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
+
+        UsuarioEntity u = encontrado.get();
+        u.setContrasena(nuevaContrasena.trim());
+        return ResponseEntity.ok(usuarioRepo.save(u));
+    }
+
+    @PutMapping("/usuarios/{correo}/perfil")
+    public ResponseEntity<?> actualizarPerfil(
+            @PathVariable String correo,
+            @RequestBody Map<String, String> body
+    ) {
+        Optional<UsuarioEntity> encontrado = usuarioRepo.findById(correo);
+        if (encontrado.isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
+
+        UsuarioEntity u = encontrado.get();
+        String nombre = body.get("nombre");
+        if (nombre != null && !nombre.trim().isEmpty()) {
+            u.setNombre(nombre.trim());
+        }
+
+        String contrasena = body.get("contrasena");
+        if (contrasena != null && !contrasena.trim().isEmpty()) {
+            if (contrasena.trim().length() < 4) {
+                return ResponseEntity.badRequest()
+                        .body(Map.of("error", "La contraseña debe tener al menos 4 caracteres"));
+            }
+            u.setContrasena(contrasena.trim());
+        }
+
+        return ResponseEntity.ok(usuarioRepo.save(u));
     }
 
     @DeleteMapping("/usuarios/{correo}")

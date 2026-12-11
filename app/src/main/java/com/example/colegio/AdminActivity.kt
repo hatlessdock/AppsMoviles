@@ -14,8 +14,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -24,6 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.colegio.data.ColegioCacheLocal
 import com.example.colegio.data.ReservaRepository
+import com.example.colegio.logic.ValidadorUsuario
 import com.example.colegio.model.EstadoSolicitud
 import com.example.colegio.ui.theme.*
 import com.example.colegio.utils.RecursosNativosHelper
@@ -32,25 +32,49 @@ import com.example.colegio.viewmodel.ReservaViewModel
 class AdminActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val vm = ReservaViewModel(ReservaRepository(applicationContext))
-        setContent { ColegioTheme { PantallaAdmin(vm) } }
+        val correoUsuario = intent.getStringExtra("CORREO_USUARIO") ?: "admin@colegio.cl"
+        val rolUsuario = intent.getStringExtra("ROL_USUARIO") ?: ValidadorUsuario.ROL_ADMIN
+        val repo = ReservaRepository(applicationContext)
+        val vm = ReservaViewModel(repo)
+        setContent {
+            ColegioTheme {
+                PantallaAdmin(vm, repo, correoUsuario, rolUsuario)
+            }
+        }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PantallaAdmin(vm: ReservaViewModel) {
+fun PantallaAdmin(
+    vm: ReservaViewModel,
+    repo: ReservaRepository,
+    correoUsuario: String,
+    rolUsuario: String
+) {
     val ctx = LocalContext.current
     val solicitudes = vm.obtenerSolicitudes()
+    val puedeGestionarUsuarios = ValidadorUsuario.puedeGestionarUsuarios(rolUsuario)
+    var mostrarPerfil by remember { mutableStateOf(false) }
 
     Scaffold(
         containerColor = FondoApp,
         topBar = {
             TopAppBar(
-                title = { Text("Panel Admin", fontWeight = FontWeight.Bold) },
+                title = {
+                    Text(
+                        text = if (puedeGestionarUsuarios) "Panel Admin" else "Panel UTP",
+                        fontWeight = FontWeight.Bold
+                    )
+                },
                 navigationIcon = {
                     TextButton(onClick = { (ctx as? Activity)?.finish() }) {
                         Text("Salir", color = Color.White, fontWeight = FontWeight.Bold)
+                    }
+                },
+                actions = {
+                    TextButton(onClick = { mostrarPerfil = true }) {
+                        Text("Perfil", color = Color.White, fontWeight = FontWeight.Bold)
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -68,8 +92,34 @@ fun PantallaAdmin(vm: ReservaViewModel) {
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = TealFondoSuave),
+                    border = BorderStroke(1.dp, TealColegio),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = if (puedeGestionarUsuarios) {
+                            "🛡️ Rol: Administrador ($correoUsuario) — Autorización de cuentas y gestión de reservas."
+                        } else {
+                            "📋 Rol: Jefe UTP ($correoUsuario) — Gestión y validación pedagógica de reservas."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TealOscuro,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            }
+
+            item {
                 OutlinedButton(
-                    onClick = { ctx.startActivity(Intent(ctx, VerEspaciosActivity::class.java)) },
+                    onClick = {
+                        val intent = Intent(ctx, VerEspaciosActivity::class.java).apply {
+                            putExtra("CORREO_USUARIO", correoUsuario)
+                            putExtra("ROL_USUARIO", rolUsuario)
+                        }
+                        ctx.startActivity(intent)
+                    },
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.outlinedButtonColors(
                         containerColor = FondoTarjeta,
@@ -82,73 +132,83 @@ fun PantallaAdmin(vm: ReservaViewModel) {
                 HorizontalDivider(Modifier.padding(vertical = 8.dp), color = BordeTarjeta)
             }
 
-            val pendientes = vm.usuariosPendientes()
-            if (pendientes.isNotEmpty()) {
-                item {
-                    Text(
-                        text = "⚠️ Usuarios por Aprobar (${pendientes.size})",
-                        color = RojoMalo,
-                        fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                }
-                items(pendientes, key = { it.correo }) { usuario ->
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = FondoTarjeta),
-                        border = BorderStroke(1.5.dp, RojoMalo),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .padding(16.dp)
-                                .fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+            // Bloque exclusivo para el rol ADMIN (UTP no puede aprobar ni denegar usuarios)
+            if (puedeGestionarUsuarios) {
+                val pendientes = vm.usuariosPendientes()
+                if (pendientes.isNotEmpty()) {
+                    item {
+                        Text(
+                            text = "⚠️ Usuarios por Aprobar (${pendientes.size})",
+                            color = RojoMalo,
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                    }
+                    items(pendientes, key = { it.correo }) { usuario ->
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = FondoTarjeta),
+                            border = BorderStroke(1.5.dp, RojoMalo),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(
-                                text = usuario.correo,
-                                color = TextoPrincipal,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "Rol solicitado: ${usuario.rol}",
-                                color = TextoSecundario,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Row(modifier = Modifier.fillMaxWidth()) {
-                                Button(
-                                    onClick = {
-                                        vm.aprobarUsuario(usuario.correo)
-                                        Toast.makeText(ctx, "Usuario autorizado", Toast.LENGTH_SHORT).show()
-                                    },
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = VerdeBueno,
-                                        contentColor = Color.White
-                                    ),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Text("Autorizar", fontWeight = FontWeight.Bold)
+                            Column(
+                                modifier = Modifier
+                                    .padding(16.dp)
+                                    .fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (usuario.nombre.isNotBlank()) {
+                                    Text(
+                                        text = usuario.nombre,
+                                        color = TealOscuro,
+                                        fontWeight = FontWeight.Bold
+                                    )
                                 }
+                                Text(
+                                    text = usuario.correo,
+                                    color = TextoPrincipal,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "Rol solicitado: ${ValidadorUsuario.etiquetaRol(usuario.rol)}",
+                                    color = TextoSecundario,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Row(modifier = Modifier.fillMaxWidth()) {
+                                    Button(
+                                        onClick = {
+                                            vm.aprobarUsuario(usuario.correo)
+                                            Toast.makeText(ctx, "Usuario autorizado", Toast.LENGTH_SHORT).show()
+                                        },
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = VerdeBueno,
+                                            contentColor = Color.White
+                                        ),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text("Autorizar", fontWeight = FontWeight.Bold)
+                                    }
 
-                                Spacer(Modifier.width(8.dp))
+                                    Spacer(Modifier.width(8.dp))
 
-                                Button(
-                                    onClick = {
-                                        vm.rechazarUsuario(usuario.correo)
-                                        Toast.makeText(ctx, "Solicitud denegada", Toast.LENGTH_SHORT).show()
-                                    },
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = RojoMalo,
-                                        contentColor = Color.White
-                                    ),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Text("Denegar", fontWeight = FontWeight.Bold)
+                                    Button(
+                                        onClick = {
+                                            vm.rechazarUsuario(usuario.correo)
+                                            Toast.makeText(ctx, "Solicitud denegada", Toast.LENGTH_SHORT).show()
+                                        },
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = RojoMalo,
+                                            contentColor = Color.White
+                                        ),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text("Denegar", fontWeight = FontWeight.Bold)
+                                    }
                                 }
                             }
                         }
                     }
+                    item { HorizontalDivider(Modifier.padding(vertical = 8.dp), color = BordeTarjeta) }
                 }
-                item { HorizontalDivider(Modifier.padding(vertical = 8.dp), color = BordeTarjeta) }
             }
 
             item {
@@ -297,5 +357,17 @@ fun PantallaAdmin(vm: ReservaViewModel) {
                 }
             }
         }
+    }
+
+    if (mostrarPerfil) {
+        DialogoPerfil(
+            correoUsuario = correoUsuario,
+            repo = repo,
+            onDismiss = { mostrarPerfil = false },
+            onPerfilActualizado = {
+                mostrarPerfil = false
+                Toast.makeText(ctx, "Perfil actualizado", Toast.LENGTH_SHORT).show()
+            }
+        )
     }
 }

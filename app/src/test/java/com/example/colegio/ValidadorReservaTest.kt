@@ -12,90 +12,110 @@ class ValidadorReservaTest {
 
     @Test
     fun nombreMenorA3Caracteres_retornaError() {
-        val error = ValidadorReserva.validarNombre("Jo")
-        assertNotNull(error)
+        assertNotNull(ValidadorReserva.validarNombre("Jo"))
     }
 
     @Test
     fun nombreValido_noRetornaError() {
-        val error = ValidadorReserva.validarNombre("Prof. Carlos Soto")
-        assertNull(error)
+        assertNull(ValidadorReserva.validarNombre("Prof. Carlos Soto"))
     }
 
     @Test
     fun motivoMenorA5Caracteres_retornaError() {
-        val error = ValidadorReserva.validarMotivo("8vo")
-        assertNotNull(error)
+        assertNotNull(ValidadorReserva.validarMotivo("8vo"))
+    }
+
+    @Test
+    fun motivoValido_noRetornaError() {
+        assertNull(ValidadorReserva.validarMotivo("8vo Básico - Ciencias"))
+    }
+
+    @Test
+    fun reservaNoPrioritaria_noExigeRespaldo() {
+        assertNull(
+            ValidadorReserva.validarRespaldoUrgencia(
+                esPrioritaria = false,
+                motivoUrgencia = "",
+                tieneFoto = false,
+                documentoAdjunto = ""
+            )
+        )
+    }
+
+    @Test
+    fun reservaPrioritariaSinMotivoSuficiente_retornaError() {
+        assertNotNull(
+            ValidadorReserva.validarRespaldoUrgencia(
+                esPrioritaria = true,
+                motivoUrgencia = "Hoy",
+                tieneFoto = true,
+                documentoAdjunto = ""
+            )
+        )
     }
 
     @Test
     fun reservaPrioritariaSinFotoNiDocumento_retornaError() {
-        val error = ValidadorReserva.validarRespaldoUrgencia(
-            esPrioritaria = true,
-            motivoUrgencia = "Filtración de agua en sala",
-            tieneFoto = false,
-            documentoAdjunto = ""
+        assertNotNull(
+            ValidadorReserva.validarRespaldoUrgencia(
+                esPrioritaria = true,
+                motivoUrgencia = "Filtración de agua en sala",
+                tieneFoto = false,
+                documentoAdjunto = ""
+            )
         )
-        assertNotNull(error)
+    }
+
+    @Test
+    fun reservaPrioritariaConFoto_esValida() {
+        assertNull(
+            ValidadorReserva.validarRespaldoUrgencia(
+                esPrioritaria = true,
+                motivoUrgencia = "Filtración de agua en sala",
+                tieneFoto = true,
+                documentoAdjunto = ""
+            )
+        )
     }
 
     @Test
     fun reservaPrioritariaConDocumento_esValida() {
-        val error = ValidadorReserva.validarRespaldoUrgencia(
-            esPrioritaria = true,
-            motivoUrgencia = "Filtración de agua en sala",
-            tieneFoto = false,
-            documentoAdjunto = "autorizacion_utp.pdf"
+        assertNull(
+            ValidadorReserva.validarRespaldoUrgencia(
+                esPrioritaria = true,
+                motivoUrgencia = "Filtración de agua en sala",
+                tieneFoto = false,
+                documentoAdjunto = "autorizacion_utp.pdf"
+            )
         )
-        assertNull(error)
     }
 
     @Test
     fun fechaFeriadoLegal_esRechazadaComoDiaHabil() {
         val feriados = setOf("2026-09-18", "2026-09-19")
-        val esHabil = ValidadorReserva.esDiaHabil(
-            diaSemanaCalendar = Calendar.FRIDAY,
-            fechaIso = "2026-09-18",
-            feriadosChile = feriados
-        )
-        assertFalse(esHabil)
+        assertFalse(ValidadorReserva.esDiaHabil(Calendar.FRIDAY, "2026-09-18", feriados))
     }
 
     @Test
     fun fechaFinDeSemana_esRechazadaComoDiaHabil() {
-        val esHabil = ValidadorReserva.esDiaHabil(
-            diaSemanaCalendar = Calendar.SATURDAY,
-            fechaIso = "2026-11-28",
-            feriadosChile = emptySet()
-        )
-        assertFalse(esHabil)
+        assertFalse(ValidadorReserva.esDiaHabil(Calendar.SATURDAY, "2026-11-28", emptySet()))
+        assertFalse(ValidadorReserva.esDiaHabil(Calendar.SUNDAY, "2026-11-29", emptySet()))
+    }
+
+    @Test
+    fun fechaLaboralSinFeriado_esDiaHabil() {
+        assertTrue(ValidadorReserva.esDiaHabil(Calendar.TUESDAY, "2026-11-24", setOf("2026-09-18")))
     }
 
     @Test
     fun mismoPuestoModuloYFechaAprobada_detectaChoque() {
-        val aprobadas = listOf(
-            Triple(1, 2, "Mañana - Miércoles 25/11/2026")
-        )
-        val choque = ValidadorReserva.hayChoqueHorario(
-            puestoId = 1,
-            moduloId = 2,
-            fechaReserva = "Mañana - Miércoles 25/11/2026",
-            reservasAprobadas = aprobadas
-        )
-        assertTrue(choque)
+        val aprobadas = listOf(Triple(1, 2, "2026-11-25"))
+        assertTrue(ValidadorReserva.hayChoqueHorario(1, 2, "2026-11-25", aprobadas))
     }
 
     @Test
     fun distintoModuloEnMismoPuesto_noDetectaChoque() {
-        val aprobadas = listOf(
-            Triple(1, 2, "Mañana - Miércoles 25/11/2026")
-        )
-        val choque = ValidadorReserva.hayChoqueHorario(
-            puestoId = 1,
-            moduloId = 3,
-            fechaReserva = "Mañana - Miércoles 25/11/2026",
-            reservasAprobadas = aprobadas
-        )
-        assertFalse(choque)
+        val aprobadas = listOf(Triple(1, 2, "2026-11-25"))
+        assertFalse(ValidadorReserva.hayChoqueHorario(1, 3, "2026-11-25", aprobadas))
     }
 }

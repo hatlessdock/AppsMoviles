@@ -14,6 +14,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import retrofit2.HttpException
+import java.io.IOException
 import java.util.Calendar
 
 class ReservaRepository(private val context: Context) {
@@ -25,6 +27,26 @@ class ReservaRepository(private val context: Context) {
         sincronizarTodo()
     }
 
+    private suspend fun marcarOnline() {
+        withContext(Dispatchers.Main) {
+            ColegioCacheLocal.modoOffline = false
+            ColegioCacheLocal.mensajeConexion = null
+        }
+    }
+
+    private suspend fun manejarErrorRed(tag: String, accionLocal: String, e: Exception) {
+        val mensajeUsuario = when (e) {
+            is IOException -> "Sin conexión a internet. $accionLocal en SQLite."
+            is HttpException -> "Servidor no disponible (HTTP ${e.code()}). $accionLocal en SQLite."
+            else -> "Error inesperado de red. $accionLocal en SQLite."
+        }
+        Log.w(tag, "$mensajeUsuario (${e.message})")
+        withContext(Dispatchers.Main) {
+            ColegioCacheLocal.modoOffline = true
+            ColegioCacheLocal.mensajeConexion = mensajeUsuario
+        }
+    }
+
     fun sincronizarTodo() {
         scopeRed.launch {
             try {
@@ -32,9 +54,13 @@ class ReservaRepository(private val context: Context) {
                 val feriados = RetrofitClient.feriadosApi.obtenerFeriadosChile(anioActual)
                 ColegioCacheLocal.feriadosChile = feriados.map { it.date }.toSet()
                 Log.d("API_EXTERNA", "Feriados cargados: ${feriados.size}")
-            } catch (e: Exception) {
+            } catch (e: IOException) {
                 Log.w("API_EXTERNA", "Sin conexión a API de feriados: ${e.message}")
+            } catch (e: Exception) {
+                Log.w("API_EXTERNA", "Error al obtener feriados: ${e.message}")
             }
+
+            var huboErrorBackend = false
 
             try {
                 val remotos = RetrofitClient.colegioApi.listarUsuarios()
@@ -55,7 +81,8 @@ class ReservaRepository(private val context: Context) {
                     }
                 }
             } catch (e: Exception) {
-                Log.w("API_SPRING", "Modo offline SQLite para usuarios: ${e.message}")
+                huboErrorBackend = true
+                manejarErrorRed("API_SPRING", "Trabajando con usuarios locales", e)
             }
 
             try {
@@ -87,7 +114,12 @@ class ReservaRepository(private val context: Context) {
                     ColegioCacheLocal.guardar(context)
                 }
             } catch (e: Exception) {
-                Log.w("API_SPRING", "Modo offline SQLite para solicitudes: ${e.message}")
+                huboErrorBackend = true
+                manejarErrorRed("API_SPRING", "Mostrando reservas locales", e)
+            }
+
+            if (!huboErrorBackend) {
+                marcarOnline()
             }
         }
     }
@@ -112,7 +144,6 @@ class ReservaRepository(private val context: Context) {
             return "El correo ya está registrado"
         }
 
-        // Toda cuenta nueva (ADMIN, UTP, DOCENTE o INSPECTOR) requiere aprobación de un ADMIN
         val aprobadoInicial = !ValidadorUsuario.requiereAprobacionAlRegistrar(rol)
         val nuevo = Usuario(correoLimpio, pass.trim(), rol, aprobadoInicial, nombre.trim())
         ColegioCacheLocal.usuarios.add(nuevo)
@@ -123,8 +154,9 @@ class ReservaRepository(private val context: Context) {
                 RetrofitClient.colegioApi.crearUsuario(
                     UsuarioDto(nuevo.correo, nuevo.contrasena, nuevo.rol, nuevo.aprobado, nuevo.nombre)
                 )
+                marcarOnline()
             } catch (e: Exception) {
-                Log.w("API_SPRING", "Usuario guardado solo en SQLite: ${e.message}")
+                manejarErrorRed("API_SPRING", "Registro respaldado", e)
             }
         }
         return "OK"
@@ -150,8 +182,9 @@ class ReservaRepository(private val context: Context) {
                     actual.correo,
                     RecuperarContrasenaRequest(nuevaPass.trim())
                 )
+                marcarOnline()
             } catch (e: Exception) {
-                Log.w("API_SPRING", "Recuperación guardada solo en SQLite: ${e.message}")
+                manejarErrorRed("API_SPRING", "Cambio de clave guardado", e)
             }
         }
         return "OK"
@@ -186,8 +219,9 @@ class ReservaRepository(private val context: Context) {
                         contrasena = passLimpia.ifEmpty { null }
                     )
                 )
+                marcarOnline()
             } catch (e: Exception) {
-                Log.w("API_SPRING", "Perfil guardado solo en SQLite: ${e.message}")
+                manejarErrorRed("API_SPRING", "Perfil guardado", e)
             }
         }
         return "OK"
@@ -204,8 +238,9 @@ class ReservaRepository(private val context: Context) {
             scopeRed.launch {
                 try {
                     RetrofitClient.colegioApi.aprobarAdmin(correo)
+                    marcarOnline()
                 } catch (e: Exception) {
-                    Log.w("API_SPRING", "Aprobación guardada solo en SQLite: ${e.message}")
+                    manejarErrorRed("API_SPRING", "Aprobación guardada", e)
                 }
             }
         }
@@ -220,8 +255,9 @@ class ReservaRepository(private val context: Context) {
             scopeRed.launch {
                 try {
                     RetrofitClient.colegioApi.eliminarUsuario(correo)
+                    marcarOnline()
                 } catch (e: Exception) {
-                    Log.w("API_SPRING", "Rechazo guardado solo en SQLite: ${e.message}")
+                    manejarErrorRed("API_SPRING", "Denegación guardada", e)
                 }
             }
         }
@@ -320,8 +356,9 @@ class ReservaRepository(private val context: Context) {
                     }
                     ColegioCacheLocal.guardar(context)
                 }
+                marcarOnline()
             } catch (e: Exception) {
-                Log.w("API_SPRING", "Solicitud guardada solo en SQLite: ${e.message}")
+                manejarErrorRed("API_SPRING", "Reserva guardada", e)
             }
         }
         return true
@@ -343,8 +380,9 @@ class ReservaRepository(private val context: Context) {
             scopeRed.launch {
                 try {
                     RetrofitClient.colegioApi.cambiarEstado(id, "APROBADA")
+                    marcarOnline()
                 } catch (e: Exception) {
-                    Log.w("API_SPRING", "Aprobación guardada solo en SQLite: ${e.message}")
+                    manejarErrorRed("API_SPRING", "Aprobación guardada", e)
                 }
             }
         }
@@ -359,8 +397,9 @@ class ReservaRepository(private val context: Context) {
             scopeRed.launch {
                 try {
                     RetrofitClient.colegioApi.cambiarEstado(id, "RECHAZADA")
+                    marcarOnline()
                 } catch (e: Exception) {
-                    Log.w("API_SPRING", "Rechazo guardado solo en SQLite: ${e.message}")
+                    manejarErrorRed("API_SPRING", "Rechazo guardado", e)
                 }
             }
         }
@@ -376,8 +415,9 @@ class ReservaRepository(private val context: Context) {
             scopeRed.launch {
                 try {
                     RetrofitClient.colegioApi.eliminarSolicitud(id)
+                    marcarOnline()
                 } catch (e: Exception) {
-                    Log.w("API_SPRING", "Eliminación guardada solo en SQLite: ${e.message}")
+                    manejarErrorRed("API_SPRING", "Eliminación guardada", e)
                 }
             }
         }

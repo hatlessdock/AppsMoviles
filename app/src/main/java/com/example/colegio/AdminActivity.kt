@@ -152,6 +152,10 @@ fun PantallaAdmin(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            item {
+                BannerEstadoRed(onReintentar = { repo.sincronizarTodo() })
+            }
+
             // Encabezado de rol + botón Matriz
             item {
                 Card(
@@ -426,7 +430,11 @@ fun PantallaAdmin(
                     elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Min)
+                    ) {
                         // Franja lateral de color según estado
                         Box(
                             modifier = Modifier
@@ -544,7 +552,7 @@ fun PantallaAdmin(
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Text(
-                                        text = "${s.nombreUsuario} • ${s.motivoUso}",
+                                        text = "${s.nombreUsuario} •${s.motivoUso}",
                                         color = TextoPrincipal,
                                         style = MaterialTheme.typography.bodyMedium
                                     )

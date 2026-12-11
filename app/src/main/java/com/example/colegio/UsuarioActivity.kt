@@ -167,6 +167,10 @@ fun PantallaUsuario(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
+                BannerEstadoRed(onReintentar = { repo.sincronizarTodo() })
+            }
+
+            item {
                 OutlinedButton(
                     onClick = {
                         val intent = Intent(context, VerEspaciosActivity::class.java).apply {

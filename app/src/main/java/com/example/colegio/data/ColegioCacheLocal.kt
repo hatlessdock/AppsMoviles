@@ -7,8 +7,12 @@ import androidx.compose.runtime.mutableStateMapOf
 import com.example.colegio.model.*
 import java.text.SimpleDateFormat
 import java.util.Calendar
-import java.util.Locale
+import java.util.Locale.*
 import java.util.TimeZone
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.intl.Locale
 
 /**
  * Objeto singleton que funciona como caché reactiva en memoria.
@@ -30,6 +34,9 @@ object ColegioCacheLocal {
 
     // Feriados de Chile descargados desde la API externa (formato "yyyy-MM-dd")
     var feriadosChile: Set<String> = emptySet()
+
+    var modoOffline by mutableStateOf(false)
+    var mensajeConexion by mutableStateOf<String?>(null)
 
     // Contador interno para generar IDs temporales cuando se trabaja sin conexión
     private var contadorId = 1

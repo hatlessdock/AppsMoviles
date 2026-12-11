@@ -2,6 +2,7 @@ package com.example.colegio
 
 import android.app.Activity
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.BorderStroke
@@ -18,31 +19,60 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.colegio.data.ReservaRepository
+import com.example.colegio.logic.ValidadorUsuario
 import com.example.colegio.model.EstadoPuesto
 import com.example.colegio.ui.theme.*
 
 class VerEspaciosActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val correoUsuario = intent.getStringExtra("CORREO_USUARIO") ?: ""
+        val rolUsuario = intent.getStringExtra("ROL_USUARIO") ?: ""
         val repo = ReservaRepository(applicationContext)
-        setContent { ColegioTheme { PantallaEspacios(repo) } }
+        setContent {
+            ColegioTheme {
+                PantallaEspacios(repo, correoUsuario, rolUsuario)
+            }
+        }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PantallaEspacios(repo: ReservaRepository) {
+fun PantallaEspacios(
+    repo: ReservaRepository,
+    correoUsuario: String,
+    rolUsuario: String
+) {
     val ctx = LocalContext.current
+    val esInspector = ValidadorUsuario.esSoloLectura(rolUsuario)
     var ocupados by remember { mutableStateOf(false) }
+    var mostrarPerfil by remember { mutableStateOf(false) }
 
     Scaffold(
         containerColor = FondoApp,
         topBar = {
             TopAppBar(
-                title = { Text("Ocupación de Espacios", fontWeight = FontWeight.Bold) },
+                title = {
+                    Text(
+                        text = if (esInspector) "Panel Inspector" else "Ocupación de Espacios",
+                        fontWeight = FontWeight.Bold
+                    )
+                },
                 navigationIcon = {
                     TextButton(onClick = { (ctx as? Activity)?.finish() }) {
-                        Text("Volver", color = Color.White, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = if (esInspector) "Salir" else "Volver",
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                },
+                actions = {
+                    if (esInspector && correoUsuario.isNotBlank()) {
+                        TextButton(onClick = { mostrarPerfil = true }) {
+                            Text("Perfil", color = Color.White, fontWeight = FontWeight.Bold)
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -58,6 +88,28 @@ fun PantallaEspacios(repo: ReservaRepository) {
                 .padding(pad)
                 .padding(16.dp)
         ) {
+            BannerEstadoRed(
+                onReintentar = { repo.sincronizarTodo() },
+                modifier = Modifier.padding(bottom = 10.dp)
+            )
+
+            if (esInspector) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = TealFondoSuave),
+                    border = BorderStroke(1.dp, TealColegio),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "👁️ Rol: Inspector ($correoUsuario) — Vista de fiscalización en modo solo lectura.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TealOscuro,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+            }
+
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Switch(checked = ocupados, onCheckedChange = { ocupados = it })
                 Spacer(Modifier.width(8.dp))
@@ -135,5 +187,17 @@ fun PantallaEspacios(repo: ReservaRepository) {
                 }
             }
         }
+    }
+
+    if (mostrarPerfil && correoUsuario.isNotBlank()) {
+        DialogoPerfil(
+            correoUsuario = correoUsuario,
+            repo = repo,
+            onDismiss = { mostrarPerfil = false },
+            onPerfilActualizado = {
+                mostrarPerfil = false
+                Toast.makeText(ctx, "Perfil actualizado", Toast.LENGTH_SHORT).show()
+            }
+        )
     }
 }

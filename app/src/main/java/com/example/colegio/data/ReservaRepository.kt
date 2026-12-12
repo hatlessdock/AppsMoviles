@@ -49,15 +49,19 @@ class ReservaRepository(private val context: Context) {
 
     fun sincronizarTodo() {
         scopeRed.launch {
-            try {
-                val anioActual = Calendar.getInstance().get(Calendar.YEAR)
-                val feriados = RetrofitClient.feriadosApi.obtenerFeriadosChile(anioActual)
-                ColegioCacheLocal.feriadosChile = feriados.map { it.date }.toSet()
+            // Año actual y siguiente: la lista de fechas disponibles puede cruzar el fin de año
+            val anioActual = Calendar.getInstance().get(Calendar.YEAR)
+            val feriados = mutableSetOf<String>()
+            for (anio in anioActual..anioActual + 1) {
+                try {
+                    feriados += RetrofitClient.feriadosApi.obtenerFeriadosChile(anio).map { it.date }
+                } catch (e: Exception) {
+                    Log.w("API_EXTERNA", "No se pudieron cargar los feriados de $anio: ${e.message}")
+                }
+            }
+            if (feriados.isNotEmpty()) {
+                ColegioCacheLocal.feriadosChile = feriados
                 Log.d("API_EXTERNA", "Feriados cargados: ${feriados.size}")
-            } catch (e: IOException) {
-                Log.w("API_EXTERNA", "Sin conexión a API de feriados: ${e.message}")
-            } catch (e: Exception) {
-                Log.w("API_EXTERNA", "Error al obtener feriados: ${e.message}")
             }
 
             var huboErrorBackend = false

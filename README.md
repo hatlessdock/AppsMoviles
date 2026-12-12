@@ -23,10 +23,10 @@ Toda cuenta nueva se registra en estado **pendiente de aprobación** (`aprobado 
 - **Gestión de Cuentas:** Inicio de sesión, registro con selección de rol, recuperación de contraseña y modificación de perfil.
 - **Persistencia Dual (Online + Offline):** Base de datos remota en PostgreSQL (Neon) y respaldo automático local en **SQLite** (`ColegioDatabaseHelper`) + caché reactiva (`ColegioCacheLocal`).
 - **Recursos Nativos Integrados:**
-  - **Cámara (`TakePicturePreview`):** Captura de evidencia fotográfica para reservas prioritarias o con flexibilidad.
-  - **Selector de Documentos (`GetContent`):** Adjunto de archivos de respaldo.
-  - **Notificaciones Locales:** Alertas en Android 13+ al registrar o aprobar solicitudes.
-  - **Vibración Háptica (`Vibrator`):** Retroalimentación física ante envíos exitosos o errores de validación.
+    - **Cámara (`TakePicturePreview`):** Captura de evidencia fotográfica para reservas prioritarias o con flexibilidad.
+    - **Selector de Documentos (`GetContent`):** Adjunto de archivos de respaldo.
+    - **Notificaciones Locales:** Alertas en Android 13+ al registrar o aprobar solicitudes.
+    - **Vibración Háptica (`Vibrator`):** Retroalimentación física ante envíos exitosos o errores de validación.
 - **Pruebas Unitarias:** Implementadas con JUnit en `app/src/test/java/com/example/colegio/` (`ValidadorReservaTest.kt` y `ValidadorUsuarioTest.kt`).
 
 ## 🌐 Endpoints Utilizados
@@ -48,9 +48,32 @@ Toda cuenta nueva se registra en estado **pendiente de aprobación** (`aprobado 
 ### API Externa Pública (Retrofit)
 | Método | Endpoint | Descripción |
 | :--- | :--- | :--- |
-| `GET` | `https://date.nager.at/api/v3/PublicHolidays/{anio}/CL` | Obtiene los feriados legales de Chile para bloquear días inhábiles en el calendario. |
+| `GET` | `https://date.nager.at/api/v3/PublicHolidays/{anio}/CL` | Obtiene los feriados legales de Chile del año actual y el siguiente para bloquear días inhábiles en el calendario. |
 
 ## ⚙️ Pasos para Ejecutar el Proyecto
+
 1. **Clonar el repositorio:**
    ```bash
-   git clone [https://github.com/hatlessdock/AppsMoviles.git](https://github.com/hatlessdock/AppsMoviles.git)
+   git clone https://github.com/hatlessdock/AppsMoviles.git
+   ```
+2. **Abrir la app en Android Studio:** abre la carpeta del proyecto (la que contiene `settings.gradle.kts`) con una versión de Android Studio compatible con AGP 9.4.1 y espera a que termine la sincronización de Gradle.
+3. **Elegir dispositivo:** la app requiere **Android 13 (API 33) o superior**, ya sea un emulador o un celular con depuración USB.
+4. **Ejecutar:** pulsa **Run ▶** con el módulo `app` seleccionado. La app se conecta por defecto al servidor desplegado en `https://appsmoviles.onrender.com`; si estuvo inactivo, la primera carga puede tardar hasta 45 segundos (arranque en frío de Render).
+5. **Iniciar sesión:** en el primer arranque se crean usuarios de prueba para cada rol (ver `ColegioCacheLocal.inicializarDatos` en `app/src/main/java/com/example/colegio/data/`).
+6. **Pruebas unitarias:**
+   ```bash
+   ./gradlew test
+   ```
+
+### Ejecutar el microservicio localmente (opcional)
+
+Requiere Java 17. Desde la carpeta `api/`, define las variables de la base de datos PostgreSQL y arranca el servidor:
+
+```bash
+export DB_URL="jdbc:postgresql://HOST:5432/BASE?sslmode=require"
+export DB_USER="usuario"
+export DB_PASS="contraseña"
+./mvnw spring-boot:run
+```
+
+Si cambias el servidor, actualiza `BASE_URL_SPRING` en `app/src/main/java/com/example/colegio/data/remote/RetrofitClient.kt`.

@@ -13,3 +13,8 @@
 .externalNativeBuild
 .cxx
 local.properties
+# Archivos generados por Kotlin 2.x
+.kotlin/
+# Llaves de firma (nunca subirlas al repositorio)
+*.jks
+*.keystore

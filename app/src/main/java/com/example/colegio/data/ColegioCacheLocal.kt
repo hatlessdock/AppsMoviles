@@ -2,6 +2,7 @@ package com.example.colegio.data
 
 import android.content.Context
 import android.graphics.Bitmap
+import com.example.colegio.logic.ValidadorReserva
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import com.example.colegio.model.*
@@ -12,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import java.util.Locale
+
 
 /**
  * Objeto singleton que funciona como caché reactiva en memoria.
@@ -195,8 +197,11 @@ object ColegioCacheLocal {
         return (horaActual > horaModulo) || (horaActual == horaModulo && minActual >= minModulo)
     }
 
+    // Cantidad de días hábiles futuros que se ofrecen al reservar (20 ≈ 4 semanas)
+    private const val DIAS_HABILES_DISPONIBLES = 20
+
     /**
-     * Genera los próximos 5 días hábiles reales en Chile (sin feriados ni fines de semana).
+     * Genera los próximos días hábiles reales en Chile (sin feriados ni fines de semana).
      * Retorna fechas en formato ISO ("yyyy-MM-dd") para guardarlas limpias en la BD.
      */
     fun obtenerFechasPosibles(
@@ -212,19 +217,16 @@ object ColegioCacheLocal {
             fechas.add(formatoIso.format(calendario.time))
         }
 
-        // Busca los siguientes 5 días hábiles saltando sábados, domingos y feriados de la API
+        // Busca los siguientes días hábiles saltando sábados, domingos y feriados de la API
         var diasAgregados = 0
         var intentos = 0
-        while (diasAgregados < 5 && intentos < 30) {
+        while (diasAgregados < DIAS_HABILES_DISPONIBLES && intentos < 60) {
             intentos++
             calendario.add(Calendar.DAY_OF_YEAR, 1)
             val diaSemana = calendario.get(Calendar.DAY_OF_WEEK)
             val fechaIso = formatoIso.format(calendario.time)
 
-            val esFinDeSemana = diaSemana == Calendar.SATURDAY || diaSemana == Calendar.SUNDAY
-            val esFeriado = feriados.contains(fechaIso)
-
-            if (!esFinDeSemana && !esFeriado) {
+            if (ValidadorReserva.esDiaHabil(diaSemana, fechaIso, feriados)) {
                 fechas.add(fechaIso)
                 diasAgregados++
             }

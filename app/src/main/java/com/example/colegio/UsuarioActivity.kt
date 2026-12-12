@@ -327,7 +327,11 @@ fun PantallaUsuario(
                         Spacer(Modifier.width(8.dp))
                         Text(fechaSeleccionada, fontWeight = FontWeight.Medium)
                     }
-                    DropdownMenu(expanded = menuFechaAbierto, onDismissRequest = { menuFechaAbierto = false }) {
+                    DropdownMenu(
+                        expanded = menuFechaAbierto,
+                        onDismissRequest = { menuFechaAbierto = false },
+                        modifier = Modifier.heightIn(max = 240.dp)
+                    ) {
                         fechasDisponibles.forEachIndexed { index, fecha ->
                             DropdownMenuItem(
                                 text = { Text(fecha, color = TextoPrincipal) },
@@ -352,7 +356,7 @@ fun PantallaUsuario(
                     ) {
                         Text("${puestoSeleccionado.nombre} (${puestoSeleccionado.categoria})", fontWeight = FontWeight.Medium)
                     }
-                    DropdownMenu(expanded = menuPuestoAbierto, onDismissRequest = { menuPuestoAbierto = false }) {
+                    DropdownMenu(expanded = menuPuestoAbierto, onDismissRequest = { menuPuestoAbierto = false }, modifier = Modifier.heightIn(max = 280.dp)) {
                         puestos.forEachIndexed { index, puesto ->
                             DropdownMenuItem(
                                 text = { Text("${puesto.nombre} • ${puesto.ubicacion}", color = TextoPrincipal) },
@@ -374,7 +378,7 @@ fun PantallaUsuario(
                     ) {
                         Text("${moduloSeleccionado.nombreBloque}: ${moduloSeleccionado.rangoTexto}", fontWeight = FontWeight.Medium)
                     }
-                    DropdownMenu(expanded = menuModuloAbierto, onDismissRequest = { menuModuloAbierto = false }) {
+                    DropdownMenu(expanded = menuModuloAbierto, onDismissRequest = { menuModuloAbierto = false }, modifier = Modifier.heightIn(max = 280.dp)) {
                         modulos.forEachIndexed { index, modulo ->
                             val est = viewModel.obtenerEstadoEnModulo(puestoSeleccionado.id, modulo.id)
                             val ocupado = est is EstadoPuesto.EnUso
